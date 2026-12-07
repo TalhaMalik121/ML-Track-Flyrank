@@ -154,3 +154,58 @@ def score_report(y: pd.Series, scores, ids: pd.Series, ks=(20, 50, 100)) -> dict
     out["average_precision"] = round(float(average_precision_score(y, scores)), 3)
     out["roc_auc"] = round(float(roc_auc_score(y, scores)), 3)
     return out
+
+
+# ---- playbook (same logic as ML-10, shared so the capstone reproduces it) -------
+HOURS = {"refresh": 2.0, "expand": 2.0, "protect": 1.0, "prune_or_merge_review": 0.75,
+         "rewrite_title_meta": 0.5, "monitor": 0.1}
+
+
+def out_of_fold_scores(df: pd.DataFrame, n_splits: int = 5) -> np.ndarray:
+    """Random-forest probability for every page from a model that never saw its client."""
+    from sklearn.model_selection import GroupKFold
+    scores = np.full(len(df), np.nan)
+    for train_idx, test_idx in GroupKFold(n_splits=n_splits).split(df, groups=df["client_id"]):
+        train, test = df.iloc[train_idx], df.iloc[test_idx]
+        X_tr = design_matrix(train)
+        X_te = design_matrix(test, columns=X_tr.columns)
+        model = make_models()["random_forest"].fit(X_tr, train[LABEL])
+        scores[test_idx] = model.predict_proba(X_te)[:, 1]
+    return scores
+
+
+def assign_actions(df: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+    """Archetype -> (action, primary reason code); first match wins (ML-10 table)."""
+    imp, clicks = df["impressions_90d"].fillna(0), df["clicks_90d"].fillna(0)
+    tier_median = df["position_tier"].map(TIER_MEDIAN_CTR)
+    ctr_below = tier_median.notna() & df["ctr"].lt(tier_median)
+    stale = df["days_since_last_update"].gt(90)
+    rules = [
+        (imp.lt(50), "monitor", "low_volume_noisy_label"),
+        (clicks.eq(0) & df["engagement_rate"].fillna(0).eq(0) & df["search_volume"].fillna(0).le(70),
+         "prune_or_merge_review", "visible_but_no_clicks_or_demand"),
+        (imp.ge(300) & ctr_below & ~stale, "rewrite_title_meta", "ctr_below_position_peers"),
+        (imp.ge(300) & stale, "refresh", "stale_with_demand"),
+        (df["position_tier"].isin(["top_3", "page_1"]) & imp.ge(3000), "protect", "page_one_asset"),
+        (df["position_tier"].isin(["striking", "page_3_5"]) & df["word_count"].lt(2000), "expand", "thin_near_page_one"),
+    ]
+    action = np.select([c for c, _, _ in rules], [a for _, a, _ in rules], default="monitor")
+    reason = np.select([c for c, _, _ in rules], [r for _, _, r in rules], default="no_specific_issue")
+    return pd.Series(action, index=df.index), pd.Series(reason, index=df.index)
+
+
+def capped_top50(frame: pd.DataFrame, sort_col: str, cap: int = 10) -> pd.DataFrame:
+    """Top 50 non-monitor pages by sort_col, at most `cap` per client (ties by content id)."""
+    ranked = frame[frame["action"].ne("monitor")].sort_values([sort_col, "content_id"], ascending=[False, True]).copy()
+    ranked["client_slot"] = ranked.groupby("client_id").cumcount() + 1
+    return ranked[ranked["client_slot"] <= cap].head(50)
+
+
+def queue_summary(frame: pd.DataFrame) -> dict:
+    monthly_clicks = frame["clicks_90d"].fillna(0) / 3
+    hours = frame["action"].map(HOURS).sum()
+    return {"pages": len(frame), "clients": int(frame["client_id"].nunique()),
+            "hindsight_precision": round(float(frame[LABEL].mean()), 3),
+            "monthly_clicks_at_stake": int(monthly_clicks.sum()),
+            "click_equiv_value_usd_per_month": round(float((monthly_clicks * frame["cpc"].fillna(0)).sum()), 2),
+            "editor_hours": round(float(hours), 1)}

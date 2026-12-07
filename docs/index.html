@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Which pages should an editor review first? Ranking content-decline risk on real search data</title>
+<meta name="description" content="A research paper from the FlyRank ML Internship: a transparent rule versus a random forest for ranking which published pages an editor should review first, validated on clients the model never saw.">
+<style>
+:root {
+  color-scheme: light;
+  --surface-1: #ffffff; --surface-2: #f6f6f4; --border: #e2e2de;
+  --text-primary: #191919; --text-secondary: #666666; --accent: #1b64be;
+  --series-1: #257de0; --series-2: #f47230;
+}
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark;
+    --surface-1: #191919; --surface-2: #232323; --border: #383838;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --accent: #6aabf1;
+    --series-1: #338ced; --series-2: #e76624; }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--surface-1); color: var(--text-primary);
+  font: 18px/1.65 Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif; }
+main { max-width: 740px; margin: 0 auto; padding: 48px 22px 80px; }
+h1, h2, h3, .kicker, .byline, nav, .stat, figcaption, table, .legend, .chart text, .note, footer {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+.kicker { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 600; margin: 0 0 10px; }
+h1 { font-size: clamp(28px, 4.6vw, 40px); line-height: 1.15; margin: 0 0 14px; letter-spacing: -.01em; }
+.subtitle { font-size: 20px; color: var(--text-secondary); margin: 0 0 18px; line-height: 1.45; }
+.byline { font-size: 14px; color: var(--text-secondary); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 10px 0; margin-bottom: 28px; }
+.byline a { color: inherit; }
+h2 { font-size: 24px; margin: 52px 0 12px; padding-top: 8px; letter-spacing: -.005em; }
+h2 .num { color: var(--text-secondary); font-weight: 500; margin-right: 8px; }
+h3 { font-size: 18px; margin: 30px 0 8px; }
+p { margin: 0 0 16px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+.abstract { background: var(--surface-2); border-left: 3px solid var(--accent); padding: 18px 22px; border-radius: 0 6px 6px 0; margin: 0 0 26px; }
+.abstract h2 { margin: 0 0 6px; font-size: 15px; text-transform: uppercase; letter-spacing: .06em; padding: 0; }
+.abstract p { margin: 0; }
+nav.toc { font-size: 14.5px; margin: 0 0 8px; }
+nav.toc ol { columns: 2; column-gap: 28px; padding-left: 20px; margin: 6px 0; }
+nav.toc a { color: var(--text-primary); text-decoration: none; }
+nav.toc a:hover { color: var(--accent); text-decoration: underline; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 22px 0 8px; }
+.stat { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+.stat b { display: block; font-size: 26px; line-height: 1.2; font-weight: 650; }
+.stat span { font-size: 13px; color: var(--text-secondary); line-height: 1.35; display: block; }
+figure { margin: 28px 0 30px; }
+.chart { width: 100%; height: auto; display: block; }
+.chart .grid { stroke: var(--border); stroke-width: 1; }
+.chart .axis { stroke: var(--text-secondary); stroke-width: 1; }
+.chart .ref { stroke: var(--text-secondary); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.chart .ref-tick { stroke: var(--text-secondary); stroke-width: 2; }
+.chart .connector { stroke: var(--border); stroke-width: 3; }
+.chart .mark, .chart .bar { stroke: var(--surface-1); stroke-width: 2; }
+.chart .mark:hover, .chart .bar:hover { opacity: .8; }
+.chart text { fill: var(--text-primary); font-size: 12.5px; }
+.chart .tick { fill: var(--text-secondary); }
+.chart .axis-title { fill: var(--text-secondary); font-size: 12px; }
+.chart .label { font-weight: 600; paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; stroke-linejoin: round; }
+.chart .label-muted { paint-order: stroke; stroke: var(--surface-1); stroke-width: 4px; stroke-linejoin: round; }
+.chart .label-muted { fill: var(--text-secondary); font-size: 11.5px; }
+.chart .panel-title { font-weight: 600; font-size: 13px; }
+figcaption { font-size: 14.5px; color: var(--text-secondary); line-height: 1.5; margin-top: 10px; }
+figcaption b { color: var(--text-primary); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--text-secondary); margin: 0 0 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+details { font-size: 14px; margin-top: 8px; }
+details summary { cursor: pointer; color: var(--accent); font-family: system-ui, sans-serif; }
+.table-wrap { overflow-x: auto; margin: 16px 0 22px; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { font-weight: 600; border-bottom: 1.5px solid var(--text-secondary); }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+tr.hl td { background: var(--surface-2); font-weight: 600; }
+.note { font-size: 14.5px; background: var(--surface-2); border-radius: 6px; padding: 12px 16px; margin: 16px 0 20px; line-height: 1.55; }
+ol.recs > li { margin-bottom: 12px; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: .86em; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+pre { background: var(--surface-2); padding: 14px 16px; border-radius: 6px; overflow-x: auto; font-size: 13.5px; line-height: 1.5; }
+pre code { background: none; padding: 0; }
+footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 13.5px; color: var(--text-secondary); }
+@media (max-width: 560px) { body { font-size: 17px; } nav.toc ol { columns: 1; } main { padding-top: 28px; } }
+@media print {
+  body { font-size: 11pt; } main { max-width: none; padding: 0; }
+  nav.toc, details summary { display: none; } details { display: block; } details > * { display: block; }
+  figure, .table-wrap, .stats { break-inside: avoid; } a { color: inherit; }
+  h2 { break-after: avoid; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<p class="kicker">FlyRank ML Internship · Capstone research paper · Lane 2: Refresh / Content Opportunity Scoring</p>
+<h1>Which pages should an editor review first?</h1>
+<p class="subtitle">Ranking content-decline risk on real search data — a transparent rule versus a random forest, validated on sites the model never saw.</p>
+<div class="byline">Muhammad Talha · December 2026 · <a href="https://github.com/TalhaMalik121/ML-Track-Flyrank">Code &amp; notebooks</a> · Data: FlyRank pseudonymized internship release</div>
+
+<section class="abstract" id="abstract">
+<h2>Abstract</h2>
+<p>Out of thousands of published pages, which ones should an editor review first, before a slide in search visibility gets expensive? We use a pseudonymized slice of real Google Search Console and Analytics data (30,000 pages from 32 client sites, one 90-day window) and define the outcome as a fall of more than 20% in impressions between the last 30 days and the 30 before. A random forest was compared against a frozen, hand-written rule (clicks missed versus pages at the same position), with every score measured on client sites the model never saw in training. Across five client-grouped folds the forest's top-50 queue held 79% declining pages (range 58–94%) against 61% for the rule and 54% for random order, but about 16 points of that lift depend on activity counts that overlap the outcome window, and the most decline-prone pages turned out to carry almost no clicks. The output is therefore a value-weighted weekly review queue with reason codes and human-review rules — decision-support for where to look first, not a forecast and not evidence that any action recovers traffic.</p>
+</section>
+
+<div class="stats">
+  <div class="stat"><b>0.79</b><span>forest precision@50, unseen clients (5-fold mean)</span></div>
+  <div class="stat"><b>0.61</b><span>transparent rule, same folds</span></div>
+  <div class="stat"><b>0.54</b><span>random order (base rate)</span></div>
+  <div class="stat"><b>20.5k</b><span>monthly clicks in the final weekly queue (rule: 1,988)</span></div>
+</div>
+
+<nav class="toc" aria-label="Contents">
+<ol>
+  <li><a href="#introduction">Introduction</a></li>
+  <li><a href="#data">Data</a></li>
+  <li><a href="#methodology">Methodology</a></li>
+  <li><a href="#results">Results</a></li>
+  <li><a href="#limitations">Limitations &amp; honest framing</a></li>
+  <li><a href="#recommendations">Ranked recommendations</a></li>
+  <li><a href="#reproducibility">Reproducibility</a></li>
+  <li><a href="#acknowledgments">Acknowledgments &amp; data credit</a></li>
+</ol>
+</nav>
+
+<h2 id="introduction"><span class="num">1</span>Introduction: the decision this supports</h2>
+<p>Pages that rank in Google rarely fail loudly. Impressions thin out, clicks follow, and by the time someone notices the traffic is gone. A content team with a few editor-hours a week cannot reread thousands of pages, so the real decision is an <em>ordering</em>: <b>which pages get a human's limited attention first?</b></p>
+<p>The unit of analysis is one page. The output is a ranked queue in which every page carries a priority score, a suggested action (refresh, rewrite the title and description, protect, expand, review for pruning or merging, or monitor), a readable reason code and a confidence label. A wrong call has a cost in both directions: a false alarm spends editor time on a page that was only noise, and a miss lets a page with real demand keep sliding. Because only the top of the list gets read, the metric that matters is <b>precision@K</b>, the share of the first K pages that really are slipping.</p>
+<p>FlyRank's product already flags pages with hand-written rules. Rules are transparent and run in production, but they run out where signals are many, tangled and vary by site. In this data, position alone looks like a clean rule (top-3 pages rarely decline), yet top-3 pages updated in the last 30 days declined 17.5% of the time while top-3 pages last updated 91–180 days ago declined 67.9%. This paper asks whether a learned model beats a fair rule at the top of the queue <em>on sites it has never seen</em>, and what an editor should actually do with the result.</p>
+
+<h2 id="data"><span class="num">2</span>Data</h2>
+<p><b>Source.</b> The FlyRank ML Internship release: Google Search Console and Google Analytics 4 data that land in BigQuery, are aggregated into warehouse tables and are shipped as a pseudonymized, public-safe release (build v20260703). Client and page identifiers are salted hashes. No client names, domains, URLs, page titles or raw queries are in the data or on this page.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Dataset</th><th>Grain</th><th class="n">Size</th><th>Window</th><th>Used for</th></tr></thead>
+<tbody>
+<tr><td>Starter slice (<code>content_refresh_anonymized.csv</code>)</td><td>one row per page</td><td class="n">30,000 pages · 32 clients · 44 columns</td><td>trailing 90 days; last-30 vs previous-30</td><td>baseline, model, validation, playbook</td></tr>
+<tr><td>Warehouse <code>fact_content_daily_performance</code></td><td>day × client × page</td><td class="n">78.8M rows (17 months)</td><td>partition <code>month=2026-03</code>: 9.84M rows, 55 clients, 331k pages</td><td>data contract and a future-window check (§4.4)</td></tr>
+</tbody></table></div>
+<p><b>Outcome.</b> <code>is_declining_label</code> = 1 when a page's impressions in the last 30 days fell more than 20% below the previous 30 days. 16,262 of 30,000 pages (54.2%) meet it, so "declining" alone is far too common to be a to-do list.</p>
+<p><b>Excluded on purpose, and why.</b></p>
+<ul>
+<li>The label's sources, <code>trend_direction</code> and <code>trend_pct</code>, and every <code>*_last_30d</code> / <code>*_prev_30d</code> column: they <em>are</em> the outcome window.</li>
+<li>Client and page IDs: pseudonyms, used only to group and split, never as inputs.</li>
+<li><code>provider_used</code> / <code>model_used</code> (which AI model wrote a page): they mostly track which client a page belongs to, not the page itself.</li>
+<li>Product rule outputs (health score, priority flags): not in the release, and they encode an existing decision. They could only serve as a baseline, never as an input.</li>
+<li>In the warehouse work, the final month (June 2026) stays sealed as a future test month, and the fixed-window query table is unused because its window lies after the decision point.</li>
+</ul>
+
+<h2 id="methodology"><span class="num">3</span>Methodology</h2>
+<h3>3.1 Assumptions</h3>
+<p>A page's recent search footprint (position, impressions, clicks, CTR, engagement, active days), its age, its freshness and its content attributes describe how exposed it is to a drop. A drop over two adjacent 30-day windows is a usable proxy for "needs a look", knowing it also catches noise, seasonality and consolidation (§5).</p>
+<h3>3.2 Signals checked before any rule was written</h3>
+<p>Two signals behind real FlyRank flags were tested with bucket tables before trusting them:</p>
+<ul>
+<li><b>Staleness</b> (behind the refresh flags): <b>MIXED</b>. Decline rises from 51.1% (updated ≤ 30 days ago, n = 20,480) to 61.3% (91–120 days, n = 9,115), then falls in the small older buckets. Three clients hold 79% of the stale pages, and within clients stale pages declined more in only 7 of 11.</li>
+<li><b>CTR below position peers</b> (behind the CTR-fix logic): <b>CONFIRMED</b>. Among pages with ≥ 300 impressions, those with CTR below the median for their position tier declined 65.7% of the time (n = 8,784) against 54.0% (n = 9,968), and the gap holds inside 17 of 18 clients.</li>
+</ul>
+<h3>3.3 Baseline: a frozen, transparent rule</h3>
+<p>Eligible pages have ≥ 300 impressions and a CTR below their position tier's median (frozen constants: top-3 0.20%, page-1 0.23%, positions 11–20 0.17%, 21–50 0.08%). They are scored by <b>missed clicks ≈ impressions × (tier median CTR − page CTR)</b>. Staleness only chooses the action (refresh vs rewrite title/meta), never the score, because its verdict was MIXED. The rule was frozen before any model was trained.</p>
+<h3>3.4 Model</h3>
+<p>A classifier whose probability is used as the priority score, evaluated as a ranking. Logistic regression (standardized, readable) and a random forest (300 trees, min. 20 pages per leaf) were trained on 21 numeric signals, 3 missing-data flags and 8 one-hot categories (55 columns). The inputs were: demand, competition, length, 90-day search and analytics volume, active days, age, days since update, CTR, average position, engagement, scroll and AI-traffic share, plus content type, intent and tier categories. Missingness follows content type, so it is encoded as flags instead of silent zeros. Seed 42 throughout.</p>
+<h3>3.5 Validation design</h3>
+<p>Clients differ enormously (their share of declining pages ranges from 0% to 94%), and pages within a client share templates and trends. Every number in this paper is therefore measured on <b>clients absent from training</b>: a fixed hold-out of 7 clients (5,510 pages) and 5-fold <code>GroupKFold</code> over all 32 clients, with the rule scored on the same folds and the base rate printed next to every metric. A random 80/20 row split is reported only to show how much it flatters the model.</p>
+<h3>3.6 Leakage checks</h3>
+<p>Five attacks on the final model: a single-feature AUC scan; retraining without the active-day counts (<code>days_with_impressions</code>, <code>days_with_sessions</code>), whose 90-day window contains the outcome window; retraining on page metadata only; a deliberate leak (adding <code>trend_pct</code> must push the score to ≈ 1.0, or the harness is broken); and shuffled labels (the score must fall to chance).</p>
+
+<h2 id="results"><span class="num">4</span>Results</h2>
+<h3>4.1 Model vs baseline on the same held-out clients</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>7 held-out clients · 5,510 pages · base rate 0.484</th><th class="n">p@20</th><th class="n">p@50</th><th class="n">p@100</th><th class="n">Avg. precision</th><th class="n">ROC-AUC</th></tr></thead>
+<tbody>
+<tr><td>Random order</td><td class="n">0.48</td><td class="n">0.48</td><td class="n">0.48</td><td class="n">0.484</td><td class="n">0.500</td></tr>
+<tr><td>Baseline rule (frozen)</td><td class="n">0.40</td><td class="n">0.60</td><td class="n">0.65</td><td class="n">0.502</td><td class="n">0.525</td></tr>
+<tr><td>Logistic regression</td><td class="n"><b>0.85</b></td><td class="n">0.74</td><td class="n">0.68</td><td class="n">0.598</td><td class="n">0.636</td></tr>
+<tr class="hl"><td>Random forest</td><td class="n">0.70</td><td class="n">0.78</td><td class="n">0.71</td><td class="n">0.608</td><td class="n">0.657</td></tr>
+</tbody></table></div>
+<p>Both models beat the rule at every cut-off. The forest leads at K = 50 and 100 and on the overall metrics, while the simpler logistic regression leads at K = 20, so the "best" model depends on the cut-off. Across the whole list the separation is modest (ROC-AUC 0.66): the value is concentrated at the top of the queue.</p>
+
+<figure id="fig1">
+<div class="legend"><span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="var(--series-1)"/></svg>random forest</span><span><svg width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2" fill="var(--series-2)"/></svg>baseline rule</span><span><svg width="22" height="12" aria-hidden="true"><line x1="0" y1="6" x2="22" y2="6" stroke="var(--text-secondary)" stroke-dasharray="4 3" stroke-width="1.5"/></svg>random order</span></div>
+<svg viewBox="0 0 680 330" role="img" aria-label="Precision at K for the random forest, the baseline rule and random order, on unseen clients" preserveAspectRatio="xMidYMid meet" class="chart"><line x1="56.0" y1="284.0" x2="530.0" y2="284.0" class="grid"/><text x="48.0" y="288.0" class="tick" text-anchor="end" >0.3</text><line x1="56.0" y1="246.3" x2="530.0" y2="246.3" class="grid"/><text x="48.0" y="250.3" class="tick" text-anchor="end" >0.4</text><line x1="56.0" y1="208.6" x2="530.0" y2="208.6" class="grid"/><text x="48.0" y="212.6" class="tick" text-anchor="end" >0.5</text><line x1="56.0" y1="170.9" x2="530.0" y2="170.9" class="grid"/><text x="48.0" y="174.9" class="tick" text-anchor="end" >0.6</text><line x1="56.0" y1="133.1" x2="530.0" y2="133.1" class="grid"/><text x="48.0" y="137.1" class="tick" text-anchor="end" >0.7</text><line x1="56.0" y1="95.4" x2="530.0" y2="95.4" class="grid"/><text x="48.0" y="99.4" class="tick" text-anchor="end" >0.8</text><line x1="56.0" y1="57.7" x2="530.0" y2="57.7" class="grid"/><text x="48.0" y="61.7" class="tick" text-anchor="end" >0.9</text><line x1="56.0" y1="20.0" x2="530.0" y2="20.0" class="grid"/><text x="48.0" y="24.0" class="tick" text-anchor="end" >1.0</text><text x="56.0" y="302.0" class="tick" text-anchor="middle" >10</text><text x="127.3" y="302.0" class="tick" text-anchor="middle" >20</text><text x="221.7" y="302.0" class="tick" text-anchor="middle" >50</text><text x="293.0" y="302.0" class="tick" text-anchor="middle" >100</text><text x="364.3" y="302.0" class="tick" text-anchor="middle" >200</text><text x="406.1" y="302.0" class="tick" text-anchor="middle" >300</text><text x="458.7" y="302.0" class="tick" text-anchor="middle" >500</text><text x="530.0" y="302.0" class="tick" text-anchor="middle" >1000</text><line x1="56.0" y1="284.0" x2="530.0" y2="284.0" class="axis"/><text x="293.0" y="324.0" class="axis-title" text-anchor="middle" >K — pages reviewed from the top of the queue (log scale)</text><text x="14.0" y="152.0" class="axis-title" text-anchor="middle" transform="rotate(-90 14 152.0)">precision@K</text><line x1="56" y1="192.7" x2="530" y2="192.7" class="ref"/><text x="538.0" y="196.7" class="label-muted" text-anchor="start" >random order</text><polyline points="56.0,208.6 127.3,208.6 221.7,193.5 293.0,212.3 364.3,210.5 406.1,192.4 458.7,179.9 530.0,175.8" fill="none" stroke="var(--series-2)" stroke-width="2" stroke-linejoin="round"/><rect x="52.0" y="204.6" width="8" height="8" rx="1.5" fill="var(--series-2)" class="mark"><title>baseline rule: precision@10 = 0.50</title></rect><rect x="123.3" y="204.6" width="8" height="8" rx="1.5" fill="var(--series-2)" class="mark"><title>baseline rule: precision@20 = 0.50</title></rect><rect x="217.7" y="189.5" width="8" height="8" rx="1.5" fill="var(--series-2)" class="mark"><title>baseline rule: precision@50 = 0.54</title></rect><rect x="289.0" y="208.3" width="8" height="8" rx="1.5" fill="var(--series-2)" class="mark"><title>baseline rule: precision@100 = 0.49</title></rect><rect x="360.3" y="206.5" width="8" height="8" rx="1.5" fill="var(--series-2)" class="mark"><title>baseline rule: precision@200 = 0.49</title></rect><rect x="402.1" y="188.4" width="8" height="8" rx="1.5" fill="var(--series-2)" class="mark"><title>baseline rule: precision@300 = 0.54</title></rect><rect x="454.7" y="175.9" width="8" height="8" rx="1.5" fill="var(--series-2)" class="mark"><title>baseline rule: precision@500 = 0.58</title></rect><rect x="526.0" y="171.8" width="8" height="8" rx="1.5" fill="var(--series-2)" class="mark"><title>baseline rule: precision@1000 = 0.59</title></rect><text x="538.0" y="179.8" class="label" text-anchor="start" >baseline rule</text><polyline points="56.0,208.6 127.3,152.0 221.7,133.1 293.0,110.5 364.3,101.1 406.1,104.1 458.7,107.5 530.0,113.5" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round"/><circle cx="56.0" cy="208.6" r="4.5" fill="var(--series-1)" class="mark"><title>random forest: precision@10 = 0.50</title></circle><circle cx="127.3" cy="152.0" r="4.5" fill="var(--series-1)" class="mark"><title>random forest: precision@20 = 0.65</title></circle><circle cx="221.7" cy="133.1" r="4.5" fill="var(--series-1)" class="mark"><title>random forest: precision@50 = 0.70</title></circle><circle cx="293.0" cy="110.5" r="4.5" fill="var(--series-1)" class="mark"><title>random forest: precision@100 = 0.76</title></circle><circle cx="364.3" cy="101.1" r="4.5" fill="var(--series-1)" class="mark"><title>random forest: precision@200 = 0.79</title></circle><circle cx="406.1" cy="104.1" r="4.5" fill="var(--series-1)" class="mark"><title>random forest: precision@300 = 0.78</title></circle><circle cx="458.7" cy="107.5" r="4.5" fill="var(--series-1)" class="mark"><title>random forest: precision@500 = 0.77</title></circle><circle cx="530.0" cy="113.5" r="4.5" fill="var(--series-1)" class="mark"><title>random forest: precision@1000 = 0.75</title></circle><text x="538.0" y="117.5" class="label" text-anchor="start" >random forest</text></svg>
+<figcaption><b>Figure 1. The forest keeps ~75–79% declining pages in its top 100–1,000; the rule never clears 0.59.</b> Precision@K over all 30,000 pages, each page scored by a forest that never saw its client (5-fold out-of-fold). At K = 50: 0.70 vs 0.54; ROC-AUC 0.684 vs 0.568.</figcaption>
+<details><summary>Data table</summary><div class="table-wrap"><table><thead><tr><th>K</th><th class="n">10</th><th class="n">20</th><th class="n">50</th><th class="n">100</th><th class="n">200</th><th class="n">300</th><th class="n">500</th><th class="n">1000</th></tr></thead><tbody>
+<tr><td>Random forest</td><td class="n">0.50</td><td class="n">0.65</td><td class="n">0.70</td><td class="n">0.76</td><td class="n">0.785</td><td class="n">0.777</td><td class="n">0.768</td><td class="n">0.752</td></tr>
+<tr><td>Baseline rule</td><td class="n">0.50</td><td class="n">0.50</td><td class="n">0.54</td><td class="n">0.49</td><td class="n">0.495</td><td class="n">0.543</td><td class="n">0.576</td><td class="n">0.587</td></tr>
+</tbody></table></div></details>
+</figure>
+
+<h3>4.2 The honest split matters, and the result varies by site</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Split</th><th class="n">Base rate</th><th class="n">Forest p@50</th><th class="n">ROC-AUC</th></tr></thead>
+<tbody>
+<tr><td>Random 80/20 rows (clients on both sides)</td><td class="n">0.542</td><td class="n">0.94</td><td class="n">0.769</td></tr>
+<tr><td>Fixed hold-out, 7 unseen clients</td><td class="n">0.484</td><td class="n">0.78</td><td class="n">0.657</td></tr>
+<tr class="hl"><td>5-fold grouped by client (mean ± sd)</td><td class="n">0.544</td><td class="n">0.79 ± 0.14</td><td class="n">0.671</td></tr>
+</tbody></table></div>
+<p>The random split flatters the forest by about 16 points of precision@50, because it can partly recognize the site. On unseen clients the forest still beats the rule on average (0.79 vs 0.61) and in 4 of 5 folds, but the spread across folds is as large as the lift.</p>
+<figure id="fig2">
+<div class="legend"><span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="var(--series-1)"/></svg>random forest</span><span><svg width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2" fill="var(--series-2)"/></svg>baseline rule</span><span><svg width="22" height="12" aria-hidden="true"><line x1="0" y1="6" x2="22" y2="6" stroke="var(--text-secondary)" stroke-dasharray="4 3" stroke-width="1.5"/></svg>fold base rate (tick)</span></div>
+<svg viewBox="0 0 680 270" role="img" aria-label="Precision at 50 per client-grouped fold: random forest versus baseline rule, with each fold&#x27;s base rate" preserveAspectRatio="xMidYMid meet" class="chart"><line x1="150.0" y1="16.0" x2="150.0" y2="226.0" class="grid"/><text x="150.0" y="244.0" class="tick" text-anchor="middle" >0.3</text><line x1="220.0" y1="16.0" x2="220.0" y2="226.0" class="grid"/><text x="220.0" y="244.0" class="tick" text-anchor="middle" >0.4</text><line x1="290.0" y1="16.0" x2="290.0" y2="226.0" class="grid"/><text x="290.0" y="244.0" class="tick" text-anchor="middle" >0.5</text><line x1="360.0" y1="16.0" x2="360.0" y2="226.0" class="grid"/><text x="360.0" y="244.0" class="tick" text-anchor="middle" >0.6</text><line x1="430.0" y1="16.0" x2="430.0" y2="226.0" class="grid"/><text x="430.0" y="244.0" class="tick" text-anchor="middle" >0.7</text><line x1="500.0" y1="16.0" x2="500.0" y2="226.0" class="grid"/><text x="500.0" y="244.0" class="tick" text-anchor="middle" >0.8</text><line x1="570.0" y1="16.0" x2="570.0" y2="226.0" class="grid"/><text x="570.0" y="244.0" class="tick" text-anchor="middle" >0.9</text><line x1="640.0" y1="16.0" x2="640.0" y2="226.0" class="grid"/><text x="640.0" y="244.0" class="tick" text-anchor="middle" >1.0</text><text x="395.0" y="264.0" class="axis-title" text-anchor="middle" >precision@50 on the fold&#x27;s unseen clients</text><text x="140.0" y="41.0" class="tick" text-anchor="end" >Fold 1 (1 client)</text><line x1="283.0" y1="28.0" x2="283.0" y2="46.0" class="ref-tick"><title>fold 1 base rate 0.49</title></line><line x1="276.0" y1="37.0" x2="514.0" y2="37.0" class="connector"/><rect x="271.5" y="32.5" width="9" height="9" rx="1.5" fill="var(--series-2)" class="mark"><title>fold 1 rule: 0.48</title></rect><circle cx="514.0" cy="37.0" r="5" fill="var(--series-1)" class="mark"><title>fold 1 random forest: 0.82</title></circle><text x="140.0" y="83.0" class="tick" text-anchor="end" >Fold 2 (7 clients)</text><line x1="391.5" y1="70.0" x2="391.5" y2="88.0" class="ref-tick"><title>fold 2 base rate 0.65</title></line><line x1="458.0" y1="79.0" x2="598.0" y2="79.0" class="connector"/><rect x="453.5" y="74.5" width="9" height="9" rx="1.5" fill="var(--series-2)" class="mark"><title>fold 2 rule: 0.74</title></rect><circle cx="598.0" cy="79.0" r="5" fill="var(--series-1)" class="mark"><title>fold 2 random forest: 0.94</title></circle><text x="140.0" y="125.0" class="tick" text-anchor="end" >Fold 3 (8 clients)</text><line x1="205.3" y1="112.0" x2="205.3" y2="130.0" class="ref-tick"><title>fold 3 base rate 0.38</title></line><line x1="290.0" y1="121.0" x2="542.0" y2="121.0" class="connector"/><rect x="285.5" y="116.5" width="9" height="9" rx="1.5" fill="var(--series-2)" class="mark"><title>fold 3 rule: 0.50</title></rect><circle cx="542.0" cy="121.0" r="5" fill="var(--series-1)" class="mark"><title>fold 3 random forest: 0.86</title></circle><text x="140.0" y="167.0" class="tick" text-anchor="end" >Fold 4 (8 clients)</text><line x1="375.4" y1="154.0" x2="375.4" y2="172.0" class="ref-tick"><title>fold 4 base rate 0.62</title></line><line x1="346.0" y1="163.0" x2="458.0" y2="163.0" class="connector"/><rect x="341.5" y="158.5" width="9" height="9" rx="1.5" fill="var(--series-2)" class="mark"><title>fold 4 rule: 0.58</title></rect><circle cx="458.0" cy="163.0" r="5" fill="var(--series-1)" class="mark"><title>fold 4 random forest: 0.74</title></circle><text x="140.0" y="209.0" class="tick" text-anchor="end" >Fold 5 (8 clients)</text><line x1="349.5" y1="196.0" x2="349.5" y2="214.0" class="ref-tick"><title>fold 5 base rate 0.58</title></line><line x1="346.0" y1="205.0" x2="472.0" y2="205.0" class="connector"/><rect x="467.5" y="200.5" width="9" height="9" rx="1.5" fill="var(--series-2)" class="mark"><title>fold 5 rule: 0.76</title></rect><circle cx="346.0" cy="205.0" r="5" fill="var(--series-1)" class="mark"><title>fold 5 random forest: 0.58</title></circle></svg>
+<figcaption><b>Figure 2. Usually better, not always: the rule wins one fold out of five.</b> Precision@50 per client-grouped fold; the vertical tick marks each fold's base rate. Forest mean 0.79 ± 0.14, rule 0.61 ± 0.13.</figcaption>
+</figure>
+
+<h3>4.3 Leakage audit: what the lift is made of</h3>
+<figure id="fig3">
+<svg viewBox="0 0 680 266" role="img" aria-label="Leakage audit: precision at 50 on held-out clients for five model variants" preserveAspectRatio="xMidYMid meet" class="chart"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--surface-2)"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--text-secondary)" stroke-width="2"/></pattern></defs><line x1="210.0" y1="30.0" x2="210.0" y2="226.0" class="grid"/><text x="210.0" y="242.0" class="tick" text-anchor="middle" >0.00</text><line x1="312.5" y1="30.0" x2="312.5" y2="226.0" class="grid"/><text x="312.5" y="242.0" class="tick" text-anchor="middle" >0.25</text><line x1="415.0" y1="30.0" x2="415.0" y2="226.0" class="grid"/><text x="415.0" y="242.0" class="tick" text-anchor="middle" >0.50</text><line x1="517.5" y1="30.0" x2="517.5" y2="226.0" class="grid"/><text x="517.5" y="242.0" class="tick" text-anchor="middle" >0.75</text><line x1="620.0" y1="30.0" x2="620.0" y2="226.0" class="grid"/><text x="620.0" y="242.0" class="tick" text-anchor="middle" >1.00</text><text x="415.0" y="262.0" class="axis-title" text-anchor="middle" >precision@50 on the 7 held-out clients</text><text x="200.0" y="53.6" class="tick" text-anchor="end" >Final features (ML-08)</text><path d="M210.0,36.0 h315.8 a4,4 0 0 1 4,4 v19.2 a4,4 0 0 1 -4,4 h-315.8 z" fill="var(--series-1)" class="bar"><title>Final features (ML-08): 0.78</title></path><text x="535.8" y="53.6" class="label" text-anchor="start" >0.78</text><text x="200.0" y="92.8" class="tick" text-anchor="end" >Without active-day counts</text><path d="M210.0,75.2 h250.2 a4,4 0 0 1 4,4 v19.2 a4,4 0 0 1 -4,4 h-250.2 z" fill="var(--series-1)" class="bar"><title>Without active-day counts: 0.62</title></path><text x="470.2" y="92.8" class="label" text-anchor="start" >0.62</text><text x="200.0" y="132.0" class="tick" text-anchor="end" >Page metadata only</text><path d="M210.0,114.4 h192.8 a4,4 0 0 1 4,4 v19.2 a4,4 0 0 1 -4,4 h-192.8 z" fill="var(--series-1)" class="bar"><title>Page metadata only: 0.48</title></path><text x="412.8" y="132.0" class="label" text-anchor="start" >0.48</text><text x="200.0" y="171.2" class="tick" text-anchor="end" >Shuffled training labels</text><path d="M210.0,153.6 h151.8 a4,4 0 0 1 4,4 v19.2 a4,4 0 0 1 -4,4 h-151.8 z" fill="var(--series-1)" class="bar"><title>Shuffled training labels: 0.38</title></path><text x="371.8" y="171.2" class="label" text-anchor="start" >0.38</text><text x="200.0" y="210.4" class="tick" text-anchor="end" >+ trend_pct (deliberate leak)</text><path d="M210.0,192.8 h406.0 a4,4 0 0 1 4,4 v19.2 a4,4 0 0 1 -4,4 h-406.0 z" fill="url(#hatch)" class="bar"><title>+ trend_pct (deliberate leak): 1.00</title></path><text x="614.0" y="210.4" class="label" text-anchor="end" >1.00</text><line x1="408.4" y1="30.0" x2="408.4" y2="226.0" class="ref"/><line x1="456.0" y1="30.0" x2="456.0" y2="226.0" class="ref"/><text x="404.4" y="22.0" class="label-muted" text-anchor="end" >base rate 0.48</text><text x="460.0" y="22.0" class="label-muted" text-anchor="start" >rule 0.60</text></svg>
+<figcaption><b>Figure 3. Without the active-day counts the forest only matches the rule at the top (0.62 vs 0.60).</b> Precision@50 on the 7 held-out clients. No single input is suspiciously strong (best single-feature AUC 0.59). Page metadata alone carries no signal (0.48 = base rate). The deliberate leak sends every metric to 1.00 (hatched; never part of the model). Shuffled labels fall to chance.</figcaption>
+</figure>
+<p>The forest's most important input is <code>days_with_impressions</code> (permutation importance: 0.036 of average precision), followed by average position, content age, impressions and CTR. Because active days are counted over a window that contains the outcome window, part of the headline lift is likely <b>window overlap rather than foresight</b>. Ranking the whole list, the model stays ahead without them (ROC-AUC 0.645 vs the rule's 0.525). We therefore report two numbers throughout: <b>0.78</b> with all features, and <b>0.62</b> as the conservative floor.</p>
+
+<h3>4.4 A future-window check on the warehouse</h3>
+<p>To test the idea without any window overlap, the March 2026 warehouse partition was rebuilt into a page-level frame. Features came from 1–14 March, the outcome was the impression change over 15–28 March (≥ 50 impressions, rows filtered with <code>gsc_data_available IS TRUE</code>), and the result was 88,512 pages from 38 clients. On 10 held-out clients (19,578 pages, base rate 0.204), a small forest on five honest features reached <b>ROC-AUC 0.672</b> and precision@50 0.96. Adding one label-derived column pushed both to 1.00, and it was removed. This suggests the signal is not purely an artifact of the same-window label, though it rests on one month and one split.</p>
+
+<h3>4.5 Errors and the precision–value trade-off</h3>
+<p>The forest's confident false alarms are pages with <b>zero clicks and zero engagement</b> but moderate impressions: weak pages that had little left to lose. Its missed decliners are almost all pages with <b>1–2 impressions</b>, where "2 → 1" counts as a 20% drop. That is a weakness of the label, not the model.</p>
+<p>The cost check found the biggest surprise. Ranked by probability alone, the queue was right 76% of the time but protected only 14 clicks a month: the pages most likely to decline are pages nobody visits. High-traffic pages decline less often. Ranking instead by <b>expected clicks at risk</b> (decline probability × monthly clicks) gives a queue whose hindsight precision is lower than random (0.42), but which covers about 10× the rule's clicks for 16% more editor time.</p>
+<figure id="fig4">
+<div class="legend"><span><svg width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2" fill="var(--series-1)"/></svg>model queues</span><span><svg width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2" fill="var(--series-2)"/></svg>baseline rule</span><span><svg width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" rx="2" fill="var(--text-secondary)"/></svg>random</span></div>
+<svg viewBox="0 0 680 230" role="img" aria-label="Two panels: hindsight precision and monthly clicks at stake for four 50-page queues" preserveAspectRatio="xMidYMid meet" class="chart"><text x="190.0" y="16.0" class="panel-title" text-anchor="start" >Share that really declined</text><text x="425.0" y="16.0" class="panel-title" text-anchor="start" >Monthly clicks at stake</text><text x="180.0" y="57.2" class="tick" text-anchor="end" >Weekly queue (value-weighted)</text><path d="M190.0,35.0 h82.1 a4,4 0 0 1 4,4 v28.5 a4,4 0 0 1 -4,4 h-82.1 z" fill="var(--series-1)" class="bar"><title>Weekly queue (value-weighted): hindsight precision 0.42</title></path><text x="282.1" y="57.2" class="label" text-anchor="start" >0.42</text><path d="M425.0,35.0 h187.1 a4,4 0 0 1 4,4 v28.5 a4,4 0 0 1 -4,4 h-187.1 z" fill="var(--series-1)" class="bar"><title>Weekly queue (value-weighted): 20,505 monthly clicks at stake</title></path><text x="622.1" y="57.2" class="label" text-anchor="start" >20,505</text><text x="180.0" y="103.8" class="tick" text-anchor="end" >Probability-only queue</text><path d="M190.0,81.5 h151.8 a4,4 0 0 1 4,4 v28.5 a4,4 0 0 1 -4,4 h-151.8 z" fill="var(--series-1)" class="bar"><title>Probability-only queue: hindsight precision 0.76</title></path><text x="351.8" y="103.8" class="label" text-anchor="start" >0.76</text><path d="M425.0,81.5 h0.0 a0.5,0.5 0 0 1 0.5,0.5 v35.5 a0.5,0.5 0 0 1 -0.5,0.5 h-0.0 z" fill="var(--series-1)" class="bar"><title>Probability-only queue: 14 monthly clicks at stake</title></path><text x="431.1" y="103.8" class="label" text-anchor="start" >14</text><text x="180.0" y="150.2" class="tick" text-anchor="end" >Baseline rule top 50</text><path d="M190.0,128.0 h106.7 a4,4 0 0 1 4,4 v28.5 a4,4 0 0 1 -4,4 h-106.7 z" fill="var(--series-2)" class="bar"><title>Baseline rule top 50: hindsight precision 0.54</title></path><text x="306.7" y="150.2" class="label" text-anchor="start" >0.54</text><path d="M425.0,128.0 h14.5 a4,4 0 0 1 4,4 v28.5 a4,4 0 0 1 -4,4 h-14.5 z" fill="var(--series-2)" class="bar"><title>Baseline rule top 50: 1,988 monthly clicks at stake</title></path><text x="449.5" y="150.2" class="label" text-anchor="start" >1,988</text><text x="180.0" y="196.8" class="tick" text-anchor="end" >Random 50</text><path d="M190.0,174.5 h106.7 a4,4 0 0 1 4,4 v28.5 a4,4 0 0 1 -4,4 h-106.7 z" fill="var(--text-secondary)" class="bar"><title>Random 50: hindsight precision 0.54</title></path><text x="306.7" y="196.8" class="label" text-anchor="start" >0.54</text><path d="M425.0,174.5 h0.0 a2.5904545454545453,2.5904545454545453 0 0 1 2.5904545454545453,2.5904545454545453 v31.3 a2.5904545454545453,2.5904545454545453 0 0 1 -2.5904545454545453,2.5904545454545453 h-0.0 z" fill="var(--text-secondary)" class="bar"><title>Random 50: 278 monthly clicks at stake</title></path><text x="433.6" y="196.8" class="label" text-anchor="start" >278</text><line x1="301.1" y1="30" x2="301.1" y2="216" class="ref"/><line x1="190.0" y1="30.0" x2="190.0" y2="216.0" class="axis"/><line x1="425.0" y1="30.0" x2="425.0" y2="216.0" class="axis"/></svg>
+<figcaption><b>Figure 4. Accuracy and value pull in opposite directions.</b> Four 50-page queues, scored out-of-fold. Left: share that really declined (dashed line = 54% base rate). Right: monthly clicks at stake (clicks over 90 days ÷ 3). Click-equivalent value (clicks × CPC, a proxy, not revenue): value-weighted $2,195 / month, rule $578, random $73, probability-only $0.</figcaption>
+<details><summary>Data table</summary><div class="table-wrap"><table><thead><tr><th>Queue (50 pages)</th><th class="n">Hindsight precision</th><th class="n">Monthly clicks</th><th class="n">Click-equiv. $/mo</th><th class="n">Editor hours</th><th class="n">Clicks / hour</th></tr></thead><tbody>
+<tr class="hl"><td>Weekly queue: value-weighted, ≤ 10 per client</td><td class="n">0.42</td><td class="n">20,505</td><td class="n">2,195</td><td class="n">71.0</td><td class="n">288.8</td></tr>
+<tr><td>Probability-only, ≤ 10 per client</td><td class="n">0.76</td><td class="n">14</td><td class="n">0</td><td class="n">42.8</td><td class="n">0.3</td></tr>
+<tr><td>Baseline rule top 50</td><td class="n">0.54</td><td class="n">1,988</td><td class="n">578</td><td class="n">61.2</td><td class="n">32.5</td></tr>
+<tr><td>Random 50 (mean of 200 draws)</td><td class="n">0.54</td><td class="n">278</td><td class="n">73</td><td class="n">36.1</td><td class="n">7.7</td></tr>
+</tbody></table></div><p class="note">Editor hours are stated assumptions: refresh 2.0 h, expand 2.0 h, protect 1.0 h, prune/merge review 0.75 h, title/meta rewrite 0.5 h.</p></details>
+</figure>
+
+<h3>4.6 Decline concentrates in younger pages here</h3>
+<figure id="fig5">
+<svg viewBox="0 0 680 236" role="img" aria-label="Share of pages declining by content age tier" preserveAspectRatio="xMidYMid meet" class="chart"><line x1="56.0" y1="188.0" x2="660.0" y2="188.0" class="grid"/><text x="48.0" y="192.0" class="tick" text-anchor="end" >0%</text><line x1="56.0" y1="150.0" x2="660.0" y2="150.0" class="grid"/><text x="48.0" y="154.0" class="tick" text-anchor="end" >20%</text><line x1="56.0" y1="112.0" x2="660.0" y2="112.0" class="grid"/><text x="48.0" y="116.0" class="tick" text-anchor="end" >40%</text><line x1="56.0" y1="74.0" x2="660.0" y2="74.0" class="grid"/><text x="48.0" y="78.0" class="tick" text-anchor="end" >60%</text><line x1="56.0" y1="36.0" x2="660.0" y2="36.0" class="grid"/><text x="48.0" y="40.0" class="tick" text-anchor="end" >80%</text><path d="M93.8,188.0 v-123.1 a4,4 0 0 1 4,-4 h67.5 a4,4 0 0 1 4,4 v123.1 z" fill="var(--series-1)" class="bar"><title>31–90 days: 67% declining (n=492)</title></path><text x="131.5" y="54.9" class="label" text-anchor="middle" >66.9%</text><text x="131.5" y="204.0" class="tick" text-anchor="middle" >31–90 days</text><text x="131.5" y="218.0" class="label-muted" text-anchor="middle" >n=492</text><path d="M244.8,188.0 v-114.9 a4,4 0 0 1 4,-4 h67.5 a4,4 0 0 1 4,4 v114.9 z" fill="var(--series-1)" class="bar"><title>91–180 days: 63% declining (n=11,780)</title></path><text x="282.5" y="63.1" class="label" text-anchor="middle" >62.6%</text><text x="282.5" y="204.0" class="tick" text-anchor="middle" >91–180 days</text><text x="282.5" y="218.0" class="label-muted" text-anchor="middle" >n=11,780</text><path d="M395.8,188.0 v-93.8 a4,4 0 0 1 4,-4 h67.5 a4,4 0 0 1 4,4 v93.8 z" fill="var(--series-1)" class="bar"><title>181–365 days: 52% declining (n=11,368)</title></path><text x="433.5" y="84.2" class="label" text-anchor="middle" >51.5%</text><text x="433.5" y="204.0" class="tick" text-anchor="middle" >181–365 days</text><text x="433.5" y="218.0" class="label-muted" text-anchor="middle" >n=11,368</text><path d="M546.8,188.0 v-76.9 a4,4 0 0 1 4,-4 h67.5 a4,4 0 0 1 4,4 v76.9 z" fill="var(--series-1)" class="bar"><title>365+ days: 43% declining (n=6,360)</title></path><text x="584.5" y="101.1" class="label" text-anchor="middle" >42.6%</text><text x="584.5" y="204.0" class="tick" text-anchor="middle" >365+ days</text><text x="584.5" y="218.0" class="label-muted" text-anchor="middle" >n=6,360</text><line x1="56" y1="85.0" x2="660" y2="85.0" class="ref"/><text x="660.0" y="28.0" class="label-muted" text-anchor="end" >dashed line: all pages 54.2%</text><line x1="56.0" y1="188.0" x2="660.0" y2="188.0" class="axis"/></svg>
+<figcaption><b>Figure 5. In this slice, younger pages are the volatile ones.</b> Share of pages with a > 20% impression drop, by content age (observed, same-window). This differs from the decay-with-age curve in FlyRank's March 2026 report, which used a composite health score on a different portfolio, so the two are not in conflict. "Old means decaying" is simply not what this decline label shows.</figcaption>
+</figure>
+
+<h2 id="limitations"><span class="num">5</span>Limitations &amp; honest framing</h2>
+<ul>
+<li><b>Same-window label.</b> The main outcome describes a drop already visible in the snapshot. The model ranks pages that <em>show the profile of a recent decline</em>. It does not forecast one, and about 16 points of its top-50 lift depend on inputs that overlap the outcome window (§4.3). The future-window check (§4.4) is encouraging but small.</li>
+<li><b>One slice, 32 sites, one window.</b> Results vary strongly by site (fold precision@50 0.58–0.94). A new client, content type or season is outside what was validated.</li>
+<li><b>The label is noisy at low volume, and blind to cause.</b> A two-window drop can be seasonality, consolidation into a sibling page, a search-page change such as AI answers, or noise on tiny pages. The data cannot separate these.</li>
+<li><b>No causal claim.</b> Nothing here shows that refreshing, rewriting or protecting a page changes its traffic. Recently updated pages were <em>chosen</em> for an update, so freshness gaps partly reflect that choice.</li>
+<li><b>Proxies.</b> Dollar figures are clicks × CPC, not revenue. Editor hours are assumptions.</li>
+</ul>
+<p class="note"><b>How to read every claim on this page:</b> observed or measured in an anonymized slice, directional where it is a comparison between groups, and decision-support where it ranks pages. None of it is a statement about how Google ranks pages.</p>
+
+<h2 id="recommendations"><span class="num">6</span>Ranked recommendations: the weekly playbook</h2>
+<p>Each week an editor takes the top 50 of the value-weighted queue (at most 10 pages per site) and works through it in this order:</p>
+<ol class="recs">
+<li><b>Protect page-one assets that look exposed</b> (<code>protect</code>, 26 of this week's 50). Top-3 and page-1 pages with ≥ 3,000 impressions and a raised decline score. Do a light review, check the snippet and confirm nothing broke. This is where a slip costs the most clicks.</li>
+<li><b>Refresh stale pages that still have demand</b> (<code>refresh</code>, 22 of 50). Pages not updated for more than 90 days that still earn ≥ 300 impressions. Update facts and examples, fill missing subtopics, then watch the next 30 days.</li>
+<li><b>Rewrite the title and description where CTR trails position peers</b> (<code>rewrite_title_meta</code>, 2 of 50). Recently updated pages whose CTR is below the median for their position. The content is recent, so the snippet is the cheap fix (about 0.5 h).</li>
+<li><b>Run a small clean-up lane</b> (suggested, not measured): a few slots for the probability-only list's zero-click, zero-demand pages as <code>prune_or_merge_review</code>. These are cheap decisions about pages nobody visits.</li>
+<li><b>Leave the rest on <code>monitor</code></b>, including every page under 50 impressions, where the label is mostly noise.</li>
+</ol>
+<p><b>Human review before any action:</b> confirm the drop in the daily series (not a tracking gap or a one-off spike), check whether a sibling page absorbed the demand, check whether the search page itself changed, and check that the action fits the reason code. Because the value-weighted queue's hindsight precision is 0.42, the first check is mandatory.</p>
+<p><b>Never automate:</b> publishing or rewriting content, deleting, noindexing or redirecting pages, acting on low-confidence rows, judging writers, clients or AI models by the score, or presenting the queue as a forecast.</p>
+<p><b>When to stop trusting it:</b> if the queue's hindsight precision@50 falls to the rule's level two cycles in a row, if the overall decline rate moves more than 10 points from 54%, or if a key input's population stability index exceeds 0.25. Retrain monthly, and on the warehouse's future-window label as soon as possible.</p>
+
+<h2 id="reproducibility"><span class="num">7</span>Reproducibility</h2>
+<p>Everything above can be rerun from the repository: <a href="https://github.com/TalhaMalik121/ML-Track-Flyrank">github.com/TalhaMalik121/ML-Track-Flyrank</a>. Each notebook opens in Colab, and the shared code lives in <a href="https://github.com/TalhaMalik121/ML-Track-Flyrank/blob/main/work/scripts/lane2.py"><code>work/scripts/lane2.py</code></a>.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Step</th><th>Notebook</th></tr></thead><tbody>
+<tr><td>Question and lane</td><td><a href="https://github.com/TalhaMalik121/ML-Track-Flyrank/blob/main/work/notebooks/w01_research_question.ipynb">w01_research_question</a></td></tr>
+<tr><td>Framing as an ML task</td><td><a href="https://github.com/TalhaMalik121/ML-Track-Flyrank/blob/main/work/notebooks/w02_ml_task_framing.ipynb">w02_ml_task_framing</a></td></tr>
+<tr><td>Data contract and warehouse future-window check</td><td><a href="https://github.com/TalhaMalik121/ML-Track-Flyrank/blob/main/work/notebooks/w03_data_contract.ipynb">w03_data_contract</a></td></tr>
+<tr><td>Signal checks and baseline rule</td><td><a href="https://github.com/TalhaMalik121/ML-Track-Flyrank/blob/main/work/notebooks/w04_baseline_score.ipynb">w04_baseline_score</a></td></tr>
+<tr><td>Models vs baseline</td><td><a href="https://github.com/TalhaMalik121/ML-Track-Flyrank/blob/main/work/notebooks/w05_model.ipynb">w05_model</a></td></tr>
+<tr><td>Validation and leakage audit</td><td><a href="https://github.com/TalhaMalik121/ML-Track-Flyrank/blob/main/work/notebooks/w06_validation_audit.ipynb">w06_validation_audit</a></td></tr>
+<tr><td>Action playbook and exports</td><td><a href="https://github.com/TalhaMalik121/ML-Track-Flyrank/blob/main/work/notebooks/w07_action_playbook.ipynb">w07_action_playbook</a></td></tr>
+<tr><td>Capstone (rebuilds this paper's numbers)</td><td><a href="https://github.com/TalhaMalik121/ML-Track-Flyrank/blob/main/work/notebooks/capstone.ipynb">capstone</a></td></tr>
+</tbody></table></div>
+<pre><code>git clone https://github.com/TalhaMalik121/ML-Track-Flyrank
+cd ML-Track-Flyrank
+pip install -r requirements.txt
+jupyter nbconvert --to notebook --execute work/notebooks/capstone.ipynb</code></pre>
+<p>Seed 42 everywhere; scikit-learn 1.6.1 and pandas 2.2.3 (tree ensembles can shift by a point across versions). Metric receipts are committed under <code>work/outputs/</code>. The warehouse check (§4.4) needs a free, gated Hugging Face read token. Everything else runs on the starter slice bundled in the repo.</p>
+
+<h2 id="acknowledgments"><span class="num">8</span>Acknowledgments &amp; data credit</h2>
+<p>Built on the <a href="https://flyrank.ai">FlyRank ML Internship dataset</a>, a pseudonymized release of real Google Search Console and Google Analytics 4 data prepared by FlyRank for research and education. Thanks to the FlyRank team for the data, the starter pipeline and the internship sessions this work builds on. The comparison with FlyRank's <em>State of AI-Driven SEO</em> report (March 2026) is offered in the constructive spirit that report asks for.</p>
+
+<footer>
+Public-safety note: all identifiers are pseudonymized, and no client names, domains, URLs or raw queries appear in this paper or its repository. Claims are limited to observed, directional and decision-support statements. · Charts: inline SVG; hover any mark for its value; each has a data table.
+</footer>
+</main>
+</body>
+</html>
