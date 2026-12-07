@@ -88,11 +88,17 @@ def heldout_clients(df: pd.DataFrame) -> set[str]:
     return set(sorted(df["client_id"].unique())[::5])
 
 
-def design_matrix(df: pd.DataFrame, columns: list[str] | None = None) -> pd.DataFrame:
-    """Numeric features (NaN -> 0, flags carry the missingness) + one-hot categoricals."""
+def design_matrix(df: pd.DataFrame, columns: list[str] | None = None,
+                  drop: tuple[str, ...] = ()) -> pd.DataFrame:
+    """Numeric features (NaN -> 0, flags carry the missingness) + one-hot categoricals.
+
+    `drop` removes raw features (numeric or categorical) for ablation tests.
+    """
     check_no_leak(df)
-    X = pd.concat([df[NUMERIC].fillna(0).astype(float),
-                   pd.get_dummies(df[CATEGORICAL], prefix=CATEGORICAL, dtype=float)], axis=1)
+    numeric = [c for c in NUMERIC if c not in drop]
+    categorical = [c for c in CATEGORICAL if c not in drop]
+    X = pd.concat([df[numeric].fillna(0).astype(float),
+                   pd.get_dummies(df[categorical], prefix=categorical, dtype=float)], axis=1)
     if columns is not None:
         X = X.reindex(columns=columns, fill_value=0.0)
     return X
