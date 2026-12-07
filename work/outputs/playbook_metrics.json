@@ -1,0 +1,139 @@
+{
+  "scoring": "random forest, 5-fold GroupKFold over clients, out-of-fold",
+  "seed": 42,
+  "sklearn": "1.6.1",
+  "base_rate": 0.542,
+  "out_of_fold_all_pages": {
+    "model": {
+      "precision_at_20": 0.65,
+      "precision_at_50": 0.7,
+      "precision_at_100": 0.76,
+      "average_precision": 0.686,
+      "roc_auc": 0.684
+    },
+    "rule": {
+      "precision_at_20": 0.5,
+      "precision_at_50": 0.54,
+      "precision_at_100": 0.49,
+      "average_precision": 0.579,
+      "roc_auc": 0.568
+    }
+  },
+  "precision_curve": {
+    "model (out-of-fold)": {
+      "10": 0.5,
+      "20": 0.65,
+      "50": 0.7,
+      "100": 0.76,
+      "200": 0.785,
+      "300": 0.777,
+      "500": 0.768,
+      "1000": 0.752
+    },
+    "rule (ML-07)": {
+      "10": 0.5,
+      "20": 0.5,
+      "50": 0.54,
+      "100": 0.49,
+      "200": 0.495,
+      "300": 0.543,
+      "500": 0.576,
+      "1000": 0.587
+    }
+  },
+  "value_table": [
+    {
+      "queue": "weekly queue (FINAL: value-weighted, <=10/client)",
+      "pages": 50,
+      "clients": 7.0,
+      "hindsight_precision": 0.42,
+      "monthly_clicks_at_stake": 20505.0,
+      "click_equiv_value_usd_per_month": 2194.61,
+      "editor_hours": 71.0,
+      "clicks_per_editor_hour": 288.8
+    },
+    {
+      "queue": "probability-only queue (<=10/client)",
+      "pages": 50,
+      "clients": 11.0,
+      "hindsight_precision": 0.76,
+      "monthly_clicks_at_stake": 14.0,
+      "click_equiv_value_usd_per_month": 0.0,
+      "editor_hours": 42.8,
+      "clicks_per_editor_hour": 0.3
+    },
+    {
+      "queue": "model top 50 by probability, no cap",
+      "pages": 50,
+      "clients": 8.0,
+      "hindsight_precision": 0.7,
+      "monthly_clicks_at_stake": 16.0,
+      "click_equiv_value_usd_per_month": 0.0,
+      "editor_hours": 37.2,
+      "clicks_per_editor_hour": 0.4
+    },
+    {
+      "queue": "rule top 50 (ML-07)",
+      "pages": 50,
+      "clients": 7.0,
+      "hindsight_precision": 0.54,
+      "monthly_clicks_at_stake": 1988.0,
+      "click_equiv_value_usd_per_month": 578.08,
+      "editor_hours": 61.2,
+      "clicks_per_editor_hour": 32.5
+    },
+    {
+      "queue": "random 50 (mean of 200 draws)",
+      "pages": 50,
+      "clients": 17.315,
+      "hindsight_precision": 0.54,
+      "monthly_clicks_at_stake": 278.39,
+      "click_equiv_value_usd_per_month": 72.99,
+      "editor_hours": 36.05,
+      "clicks_per_editor_hour": 7.7
+    }
+  ],
+  "action_mix_all": {
+    "monitor": 12441,
+    "refresh": 6142,
+    "prune_or_merge_review": 5658,
+    "rewrite_title_meta": 3819,
+    "protect": 1688,
+    "expand": 252
+  },
+  "action_mix_weekly": {
+    "protect": 26,
+    "refresh": 22,
+    "rewrite_title_meta": 2
+  },
+  "action_mix_weekly_prob_only": {
+    "prune_or_merge_review": 29,
+    "rewrite_title_meta": 14,
+    "refresh": 7
+  },
+  "weekly_queue_ranking": "priority_score x clicks_90d / 3, non-monitor, <=10 per client",
+  "monitoring": {
+    "base_rate": 0.542,
+    "base_rate_alert_band": [
+      0.442,
+      0.642
+    ],
+    "weekly_queue_hindsight_precision": 0.42,
+    "rule_top50_hindsight_precision": 0.54
+  },
+  "drift_psi": {
+    "days_with_impressions": 0.92,
+    "avg_position": 0.085,
+    "content_age_days": 0.114,
+    "log_impressions_90d": 1.09,
+    "ctr": 0.509
+  },
+  "hours_assumed": {
+    "refresh": 2.0,
+    "expand": 2.0,
+    "protect": 1.0,
+    "prune_or_merge_review": 0.75,
+    "rewrite_title_meta": 0.5,
+    "monitor": 0.1
+  }
+}
